@@ -31,13 +31,11 @@ erDiagram
     }
 
     Rating {
-        uuid id
         int score "1..10"
         datetime rated_at
     }
 
     WatchStatus {
-        uuid id
         string status "WATCH_LATER | WATCHED"
         datetime updated_at
     }
@@ -53,3 +51,5 @@ erDiagram
     Person }o--o{ Movie : "directs"
     Person }o--o{ Movie : "acts in"
 ```
+
+Rating(User, Movie) — унікальна пара; WatchStatus(User, Movie) — унікальна пара.
