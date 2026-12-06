@@ -1,0 +1,83 @@
+@startuml uc-diagram
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 13
+skinparam ArrowThickness 1.3
+skinparam nodesep 35
+skinparam ranksep 60
+skinparam packageStyle rectangle
+
+skinparam actor {
+    BackgroundColor #F8FAFC
+    BorderColor #334155
+    FontColor #0F172A
+    FontStyle bold
+}
+
+skinparam usecase {
+    BackgroundColor #EFF6FF
+    BorderColor #1D4ED8
+    FontColor #0F172A
+    ArrowColor #334155
+}
+
+skinparam rectangle {
+    BackgroundColor #FFFFFF
+    BorderColor #475569
+    FontColor #0F172A
+    FontStyle bold
+}
+
+actor "Відвідувач" as Visitor
+actor "Гість" as Guest
+actor "Користувач" as User
+
+Guest --|> Visitor
+User --|> Visitor
+
+rectangle "Інформаційна система моніторингу користувацьких оцінок фільмів" {
+    together {
+        usecase "UC-04:\nЗареєструватися\nв системі" as UC04
+        usecase "UC-05:\nУвійти в\nобліковий запис" as UC05
+    }
+    together {
+        usecase "UC-02:\nФільтрувати каталог\nза жанром та/або роком" as UC02
+        usecase "UC-01:\nПереглянути\nкаталог фільмів" as UC01
+        usecase "UC-03:\nПереглянути\nдеталі фільму" as UC03
+    }
+    together {
+        usecase "UC-06:\nОцінити фільм" as UC06
+        usecase "UC-07:\nКерувати статусом\nперегляду фільму" as UC07
+        usecase "UC-08:\nПереглянути власні\nсписки фільмів" as UC08
+    }
+}
+
+' Горизонтальне впорядкування для усунення перетинів
+UC04 -[hidden]right- UC05
+UC05 -[hidden]right- UC02
+UC02 -[hidden]right- UC01
+UC01 -[hidden]right- UC03
+UC03 -[hidden]right- UC06
+UC06 -[hidden]right- UC07
+UC07 -[hidden]right- UC08
+
+' Асоціації актора Гість (лише неавторизовані дії)
+Guest --> UC04
+Guest --> UC05
+
+' Асоціації актора Відвідувач (спільні публічні прецеденти)
+Visitor --> UC02
+Visitor --> UC01
+Visitor --> UC03
+
+' Асоціації актора Користувач (лише авторизовані дії)
+User --> UC06
+User --> UC07
+User --> UC08
+
+' Зв'язки між прецедентами (лише доменного рівня)
+UC02 .right.> UC01 : <<extend>>
+UC06 .left.> UC03 : <<include>>
+
+@enduml
