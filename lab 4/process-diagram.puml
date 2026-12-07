@@ -12,7 +12,7 @@ skinparam SwimlaneTitleFontStyle bold
 skinparam SwimlaneTitleFontSize 13
 skinparam SwimlaneBorderThickness 1.5
 skinparam SwimlaneBorderColor #64748B
-skinparam SwimlaneWidth 200
+skinparam SwimlaneWidth 180
 
 skinparam activity {
     BackgroundColor #FFFFFF
@@ -45,156 +45,126 @@ end note
 :Прийняти дію\nвиставлення оцінки;
 :submitRating(sessionToken,\nmovieId, score); <<output>>
 
-if (Відповідь RatingService\nв межах таймауту?) then (ні — таймаут)
+if (Запит доставлено\nдо RatingService?) then (ні — таймаут /\nнедоступний)
   :Показати тимчасову\nпомилку та опцію\nповторити спробу;
   |Користувач / Гість|
   :Отримати повідомлення\nпро таймаут і повтор;
   stop
-else (так — запит отримано)
-endif
+else (так — доставлено)
+  |#F0FDF4|RatingService|
+  :submitRating(sessionToken,\nmovieId, score); <<input>>
+  :verifySession(sessionToken); <<output>>
 
-|#F0FDF4|RatingService|
-:submitRating(sessionToken,\nmovieId, score); <<input>>
-:verifySession(sessionToken); <<output>>
+  if (AuthService відповів\nу межах таймауту?) then (ні — таймаут /\nнедоступний)
+    :Без звернень до БД\nСформувати ErrorResponse\n(503 Service Unavailable);
+  else (так)
+    |#FEF3C7|AuthService|
+    :verifySession(sessionToken); <<input>>
+    :Перевірити сесію\nsessionToken;
 
-if (AuthService відповів\nу межах таймауту?) then (ні — таймаут)
-  :Перервати без звернень до БД\nСформувати ErrorResponse\n(503 Service Unavailable);
-  :ErrorResponse (503); <<output>>
-  |WebUI|
-  :ErrorResponse (503); <<input>>
-  :Показати повідомлення\nпро тимчасову недоступність;
-  |Користувач / Гість|
-  :Отримати повідомлення\nпро помилку (503);
-  stop
-else (так)
-endif
+    if (Сесія валідна?) then (ні — 401\n[Сценарій 4c])
+      :401 Unauthorized; <<output>>
+      |RatingService|
+      :401 Unauthorized; <<input>>
+      :Без звернень до БД\nСформувати ErrorResponse\n(401 / UnauthorizedError:\n"Оцінювання доступне лише\nавторизованим користувачам");
+    else (так — валідна)
+      |AuthService|
+      :userId (UUID); <<output>>
+      |RatingService|
+      :userId (UUID); <<input>>
+      :validateScore(score);
 
-|#FEF3C7|AuthService|
-:verifySession(sessionToken); <<input>>
-:Перевірити валідність\nсесії sessionToken;
+      if (score — ціле\nв межах 1..10?) then (ні [Сценарій 4a])
+        :Без звернень до БД\nСформувати ErrorResponse\n(400 / ValidationError:\n"Оцінка має бути цілим\nчислом від 1 до 10");
+      else (так — 1..10)
+        :Розпочати транзакцію\nоцінювання (NFR-06);
 
-if (Сесія валідна?) then (ні — 401\n[Сценарій 4c])
-  :401 Unauthorized; <<output>>
-  |RatingService|
-  :401 Unauthorized; <<input>>
-  :Перервати без звернень до БД\nСформувати ErrorResponse (401 /\nUnauthorizedError: "Оцінювання\nдоступне лише авторизованим\nкористувачам");
-  :ErrorResponse (401); <<output>>
-  |WebUI|
-  :ErrorResponse (401); <<input>>
-  :Показати помилку 401\nта пропозицію входу (UC-05);
-  |Користувач / Гість|
-  :Отримати повідомлення 401\nта пропозицію входу (UC-05);
-  stop
-else (так — валідна)
-  |AuthService|
-  :userId (UUID); <<output>>
-endif
+        |#F1F5F9|Repositories / DB|
+        :MovieRepository.findById(\nmovieId);
 
-|RatingService|
-:userId (UUID); <<input>>
-:validateScore(score);
+        |RatingService|
+        if (Фільм знайдено?) then (ні — null\n[Сценарій 4b])
+          |Repositories / DB|
+          :Закрити транзакцію без змін\n(без звернень до Rating /\nWatchStatus репозиторіїв);
+          |RatingService|
+          :Сформувати ErrorResponse\n(404 / NotFoundError:\n"Фільм із зазначеним\nідентифікатором не знайдено");
+        else (так — існує)
+          |Repositories / DB|
+          :RatingRepository.findByUserAndMovie(\nuserId, movieId);
 
-if (score — ціле число\nв межах 1..10?) then (ні\n[Сценарій 4a])
-  :Перервати без звернень до БД\nСформувати ErrorResponse (400 /\nValidationError: "Оцінка має\nбути цілим числом від 1 до 10");
-  :ErrorResponse (400); <<output>>
-  |WebUI|
-  :ErrorResponse (400); <<input>>
-  :Показати помилку\nвалідації оцінки (400);
-  |Користувач / Гість|
-  :Отримати повідомлення\nпро помилку (400);
-  stop
-else (так — 1..10)
-endif
+          |RatingService|
+          if (Rating для пари\n(userId, movieId) існує?) then (ні [Сценарій 1])
+            |Repositories / DB|
+            :RatingRepository.create(\nuserId, movieId, score,\nratedAtUtc [ISO 8601 UTC]);
+          else (так [Сценарій 2])
+            |Repositories / DB|
+            :RatingRepository.update(\nuserId, movieId, score,\nratedAtUtc [ISO 8601 UTC])\n(без створення дубліката);
+          endif
 
-|RatingService|
-:Розпочати транзакцію\nоцінювання (NFR-06);
+          |RatingService|
+          fork
+            |Repositories / DB|
+            :RatingRepository.findScoresByMovie(\nmovieId);
+            |RatingService|
+            :recalculateAverageRating(\nscores, HALF_UP, scale=1);
+            |Repositories / DB|
+            :MovieRepository.updateAverageRating(\nmovieId, newAvg);
+          fork again
+            |Repositories / DB|
+            :WatchStatusRepository.findByUserAndMovie(\nuserId, movieId);
+            |RatingService|
+            if (WatchStatus ==\nWATCH_LATER?) then (так [Сц. 3])
+              |Repositories / DB|
+              :WatchStatusRepository.updateStatus(\nuserId, movieId, WATCHED,\nupdatedAtUtc [ISO 8601 UTC]);
+            else (ні: null / WATCHED\n[Сц. 1, 2])
+              |RatingService|
+              :Залишити WatchStatus без змін\n(не створювати при null,\nне змінювати updated_at\nпри WATCHED);
+            endif
+          end fork
 
-|#F1F5F9|Repositories / DB|
-:MovieRepository.findById(\nmovieId);
+          |Repositories / DB|
+          :Спроба фіксації транзакції\n(commit, NFR-06);
 
-|RatingService|
-if (Фільм знайдено?) then (ні — null\n[Сценарій 4b])
-  |Repositories / DB|
-  :Закрити транзакцію без змін\n(без звернень до Rating /\nWatchStatus репозиторіїв);
-  |RatingService|
-  :Сформувати ErrorResponse (404 /\nNotFoundError: "Фільм із\nзазначеним ідентифікатором\nне знайдено");
-  :ErrorResponse (404); <<output>>
-  |WebUI|
-  :ErrorResponse (404); <<input>>
-  :Показати повідомлення,\nщо фільм не знайдено (404);
-  |Користувач / Гість|
-  :Отримати повідомлення\nпро помилку (404);
-  stop
-else (так — існує)
-endif
-
-|Repositories / DB|
-:RatingRepository.findByUserAndMovie(\nuserId, movieId);
-
-|RatingService|
-if (Rating для пари\n(userId, movieId) існує?) then (ні\n[Сценарій 1])
-  |Repositories / DB|
-  :RatingRepository.create(\nuserId, movieId, score,\nratedAtUtc [ISO 8601 UTC]);
-else (так\n[Сценарій 2])
-  |Repositories / DB|
-  :RatingRepository.update(\nuserId, movieId, score,\nratedAtUtc [ISO 8601 UTC])\n(без створення дубліката);
-endif
-
-|RatingService|
-fork
-  |Repositories / DB|
-  :RatingRepository.findScoresByMovie(\nmovieId);
-  |RatingService|
-  :recalculateAverageRating(\nHALF_UP, scale=1);
-  |Repositories / DB|
-  :MovieRepository.updateAverageRating(\nmovieId, newAvg);
-fork again
-  |Repositories / DB|
-  :WatchStatusRepository.findByUserAndMovie(\nuserId, movieId);
-  |RatingService|
-  if (WatchStatus ==\nWATCH_LATER?) then (так\n[Сценарій 3])
-    |Repositories / DB|
-    :WatchStatusRepository.updateStatus(\nuserId, movieId, WATCHED,\nupdatedAtUtc [ISO 8601 UTC]);
-  else (ні: null / WATCHED\n[Сценарії 1, 2])
-    |RatingService|
-    :Залишити WatchStatus без змін\n(не створювати при null,\nне змінювати updated_at\nпри WATCHED);
+          |RatingService|
+          if (Фіксація транзакції\nуспішна?) then (ні — помилка запису /\nконфлікт)
+            |Repositories / DB|
+            :Відкат транзакції (rollback):\nRating, average_rating і\nWatchStatus не змінено;
+            |RatingService|
+            :Сформувати ErrorResponse\n(500 / 409 TransactionError);
+          else (так — commit)
+            |RatingService|
+            :Сформувати RatingResult\n(score, rated_at ISO 8601 UTC,\naverage_rating, за наявності\nwatchStatus і updated_at UTC);
+          endif
+        endif
+      endif
+    endif
   endif
-end fork
 
-|Repositories / DB|
-:Зафіксувати транзакцію\n(commit, NFR-06);
-
-|RatingService|
-if (Фіксація транзакції\nуспішна?) then (ні — помилка запису /\nконфлікт)
-  |Repositories / DB|
-  :Відкат транзакції (rollback):\nRating, average_rating і\nWatchStatus не змінено;
   |RatingService|
-  :Сформувати ErrorResponse\n(помилка фіксації транзакції);
-  :ErrorResponse (rollback); <<output>>
+  :RatingResult / ErrorResponse; <<output>>
+  note right
+    Без очікування підтвердження доставки
+    (fire-and-forget для обох відповідей;
+    після commit стан БД уже збережено)
+  end note
+
   |WebUI|
-  :ErrorResponse (rollback); <<input>>
-  :Показати повідомлення\nпро помилку збереження;
-  |Користувач / Гість|
-  :Отримати повідомлення\nпро помилку збереження;
+  :RatingResult / ErrorResponse; <<input>>
+  if (Отримано RatingResult?) then (так — успіх)
+    :Оновити картку фільму\n(оцінка, average_rating,\nстатус перегляду);
+    |Користувач / Гість|
+    :Переглянути оновлену\nоцінку та рейтинг фільму;
+  else (ні — ErrorResponse)
+    |WebUI|
+    if (Помилка 401\nUnauthorized?) then (так [4c])
+      :Показати помилку 401\nта пропозицію входу (UC-05);
+    else (ні — інші коди)
+      :Показати повідомлення\nпро помилку (400 / 404 /\n503 / 500 / 409, UTF-8);
+    endif
+    |Користувач / Гість|
+    :Отримати повідомлення\nпро помилку;
+  endif
   stop
-else (так — commit)
 endif
-
-|RatingService|
-:Сформувати RatingResult\n(score, rated_at ISO 8601 UTC,\naverage_rating, за наявності\nwatchStatus і updated_at UTC);
-:RatingResult; <<output>>
-note right
-  Без очікування відповіді
-  (fire-and-forget після commit:
-  стан БД уже консистентно збережено)
-end note
-
-|WebUI|
-:RatingResult; <<input>>
-:Оновити картку фільму\n(оцінка, average_rating,\nстатус перегляду);
-
-|Користувач / Гість|
-:Переглянути оновлену\nоцінку та рейтинг фільму;
-stop
 
 @enduml
