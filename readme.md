@@ -20,6 +20,6 @@
 | :-------- | :---------------------------------------------------- | :---------: | :--------------------------------------------------------------------------------------- |
 | **Lab 1** | Домен і модель даних (ER)                             | у перевірці | [github.com/Ghostt-2d6/kpi2-labs/pull/1](https://github.com/Ghostt-2d6/kpi2-labs/pull/1) |
 | **Lab 2** | Вимоги та Use Cases (UC + Gherkin + EARS + NFR)       | у перевірці | [github.com/Ghostt-2d6/kpi2-labs/pull/2](https://github.com/Ghostt-2d6/kpi2-labs/pull/2) |
-| **Lab 3** | Взаємодія (Sequence Diagram)                          |      -      | -                                                                                        |
+| **Lab 3** | Взаємодія (Sequence Diagram)                          | у перевірці | [github.com/Ghostt-2d6/kpi2-labs/pull/3](https://github.com/Ghostt-2d6/kpi2-labs/pull/3) |
 | **Lab 4** | Процес / поведінка (Activity, BPMN або машина станів) |      -      | -                                                                                        |
 | **Lab 5** | Архітектура (Component Diagram)                       |      -      | -                                                                                        |
