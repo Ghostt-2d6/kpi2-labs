@@ -1,0 +1,198 @@
+@startuml component-diagram
+title Діаграма компонентів: Інформаційна система моніторингу користувацьких оцінок фільмів (UML Component Diagram)
+
+top to bottom direction
+skinparam componentStyle uml2
+skinparam shadowing false
+skinparam roundcorner 10
+skinparam defaultFontName "Segoe UI"
+skinparam defaultFontSize 12
+skinparam ArrowThickness 1.3
+skinparam ArrowColor #334155
+skinparam nodesep 95
+skinparam ranksep 65
+skinparam packageStyle rectangle
+skinparam legendBackgroundColor #F8FAFC
+skinparam legendBorderColor #CBD5E1
+skinparam legendFontColor #0F172A
+skinparam legendFontSize 11
+
+skinparam actor {
+    BackgroundColor #F8FAFC
+    BorderColor #334155
+    FontColor #0F172A
+    FontStyle bold
+}
+
+skinparam component {
+    BackgroundColor #FFFFFF
+    BorderColor #1D4ED8
+    FontColor #0F172A
+    FontStyle bold
+    StereotypeFontColor #475569
+    StereotypeFontSize 11
+}
+
+skinparam component<<External>> {
+    BackgroundColor #FFF7ED
+    BorderColor #C2410C
+    FontColor #0F172A
+}
+
+skinparam database {
+    BackgroundColor #FFFFFF
+    BorderColor #B45309
+    FontColor #0F172A
+    FontStyle bold
+    StereotypeFontColor #78350F
+    StereotypeFontSize 11
+}
+
+skinparam interface {
+    BackgroundColor #FFFFFF
+    BorderColor #1D4ED8
+    FontColor #0F172A
+    FontSize 11
+}
+
+skinparam package {
+    BorderColor #64748B
+    FontColor #0F172A
+    FontStyle bold
+}
+
+' === Зовнішні актори (lab2) ===
+actor "Відвідувач" as Visitor
+actor "Гість" as Guest
+actor "Користувач" as User
+
+Guest --|> Visitor
+User --|> Visitor
+
+' === Зовнішня система ===
+component "External Media Storage / CDN" as CDN <<External>>
+interface "IMediaDelivery\n(HTTPS GET poster_url)" as IMediaDelivery
+
+' === Межа системи ===
+package "Movie Rating System" as SystemBoundary #FFFFFF {
+
+    package "Presentation Layer (UI)" as UILayer #EFF6FF {
+        component "WebUI" as WebUI <<UI>>
+    }
+
+    interface "IHttpRestApi\n(HTTPS / JSON, TLS 1.2+)" as IHttpRestApi
+
+    package "API / Entry Layer" as APILayer #F5F3FF {
+        component "REST API / API Gateway" as Gateway <<API>>
+    }
+
+    interface "IAuthApi\n(UC-04, UC-05)" as IAuthApi
+    interface "IRatingApi\n(submitRating, UC-06)" as IRatingApi
+    interface "IWatchlistApi\n(UC-07, UC-08)" as IWatchlistApi
+    interface "ICatalogApi\n(UC-01..UC-03)" as ICatalogApi
+
+    package "Application Layer (Services)" as ServiceLayer #F0FDF4 {
+        component "AuthService" as AuthService <<Service>>
+        interface "ISessionVerifier\n(verifySession)" as ISessionVerifier
+        component "RatingService" as RatingService <<Service>>
+        component "WatchlistService" as WatchlistService <<Service>>
+        component "CatalogService" as CatalogService <<Service>>
+    }
+
+    interface "IUserRepository" as IUserRepository
+    interface "IRatingRepository" as IRatingRepository
+    interface "IWatchStatusRepository" as IWatchStatusRepository
+    interface "IMovieRepository" as IMovieRepository
+
+    package "Data Access Layer (Repositories)" as RepoLayer #F1F5F9 {
+        component "UserRepository" as UserRepository <<Repository>>
+        component "RatingRepository" as RatingRepository <<Repository>>
+        component "WatchStatusRepository" as WatchStatusRepository <<Repository>>
+        component "MovieRepository" as MovieRepository <<Repository>>
+    }
+
+    interface "ISqlConnection\n(SQL / ACID Transactions, NFR-06)" as ISqlConnection
+
+    package "Data Storage Layer (DB)" as DBLayer #FEFCE8 {
+        database "Relational DB (PostgreSQL)" as DB <<Database>>
+    }
+}
+
+' === Впорядкування всередині шарів для мінімізації перетинів ===
+AuthService -[hidden]right- ISessionVerifier
+ISessionVerifier -[hidden]right- RatingService
+RatingService -[hidden]right- WatchlistService
+WatchlistService -[hidden]right- CatalogService
+
+IAuthApi -[hidden]right- IRatingApi
+IRatingApi -[hidden]right- IWatchlistApi
+IWatchlistApi -[hidden]right- ICatalogApi
+
+IUserRepository -[hidden]right- IRatingRepository
+IRatingRepository -[hidden]right- IWatchStatusRepository
+IWatchStatusRepository -[hidden]right- IMovieRepository
+
+UserRepository -[hidden]right- RatingRepository
+RatingRepository -[hidden]right- WatchStatusRepository
+WatchStatusRepository -[hidden]right- MovieRepository
+
+' === Взаємодія зовнішніх акторів та CDN із WebUI ===
+Visitor --> WebUI : "HTTPS / Browser\n(NFR-01, NFR-05)"
+CDN -down- IMediaDelivery
+WebUI --( IMediaDelivery
+
+' === UI -> API (Provided / Required) ===
+Gateway -up- IHttpRestApi
+WebUI --( IHttpRestApi
+
+' === API -> Services (Provided / Required) ===
+AuthService -up- IAuthApi
+Gateway --( IAuthApi
+
+RatingService -up- IRatingApi
+Gateway --( IRatingApi
+
+WatchlistService -up- IWatchlistApi
+Gateway --( IWatchlistApi
+
+CatalogService -up- ICatalogApi
+Gateway --( ICatalogApi
+
+' === Міжсервісна перевірка сесії (без циклів) ===
+AuthService -right- ISessionVerifier
+RatingService -left-( ISessionVerifier
+WatchlistService -left-( ISessionVerifier
+
+' === Services -> Repositories (Provided / Required) ===
+UserRepository -up- IUserRepository
+AuthService --( IUserRepository
+
+RatingRepository -up- IRatingRepository
+RatingService --( IRatingRepository
+
+WatchStatusRepository -up- IWatchStatusRepository
+RatingService --( IWatchStatusRepository
+WatchlistService --( IWatchStatusRepository
+
+MovieRepository -up- IMovieRepository
+RatingService --( IMovieRepository
+WatchlistService --( IMovieRepository
+CatalogService --( IMovieRepository
+
+' === Repositories -> DB (Provided / Required) ===
+DB -up- ISqlConnection
+UserRepository --( ISqlConnection
+RatingRepository --( ISqlConnection
+WatchStatusRepository --( ISqlConnection
+MovieRepository --( ISqlConnection
+
+legend right
+  |= Позначення |= Значення |
+  | ()- (lollipop) | Provided-інтерфейс (компонент надає контракт) |
+  | )- (socket) | Required-інтерфейс (компонент споживає контракт) |
+  | **Архітектурний стиль** | Модульний моноліт (5 шарів; NFR-02, NFR-06) |
+  | **Сутності БД (lab1)** | User, Movie, Genre, Person, Rating, WatchStatus |
+  | **Обмеження** | Без циклів між сервісами; без прямих звернень UI/API до Repositories/DB |
+endlegend
+
+@enduml
