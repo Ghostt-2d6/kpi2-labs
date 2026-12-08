@@ -9,8 +9,8 @@ skinparam defaultFontName "Segoe UI"
 skinparam defaultFontSize 12
 skinparam ArrowThickness 1.3
 skinparam ArrowColor #334155
-skinparam nodesep 95
-skinparam ranksep 65
+skinparam nodesep 115
+skinparam ranksep 95
 skinparam packageStyle rectangle
 skinparam legendBackgroundColor #F8FAFC
 skinparam legendBorderColor #CBD5E1
@@ -71,7 +71,7 @@ User --|> Visitor
 
 ' === Зовнішня система ===
 component "External Media Storage / CDN" as CDN <<External>>
-interface "IMediaDelivery\n(HTTPS GET poster_url)" as IMediaDelivery
+interface "IMediaDelivery\n(HTTPS GET\nposter_url)" as IMediaDelivery
 
 ' === Межа системи ===
 package "Movie Rating System" as SystemBoundary #FFFFFF {
@@ -80,29 +80,29 @@ package "Movie Rating System" as SystemBoundary #FFFFFF {
         component "WebUI" as WebUI <<UI>>
     }
 
-    interface "IHttpRestApi\n(HTTPS / JSON, TLS 1.2+)" as IHttpRestApi
+    interface "IHttpRestApi\n(HTTPS/JSON, TLS 1.2+,\nrate-limiting NFR-04)" as IHttpRestApi
 
     package "API / Entry Layer" as APILayer #F5F3FF {
         component "REST API / API Gateway" as Gateway <<API>>
     }
 
-    interface "IAuthApi\n(UC-04, UC-05)" as IAuthApi
-    interface "IRatingApi\n(submitRating, UC-06)" as IRatingApi
+    interface "IAuthApi\n(UC-04, UC-05;\nArgon2id/bcrypt NFR-04)" as IAuthApi
+    interface "IRatingApi\n(submitRating, UC-06,\nNFR-03)" as IRatingApi
     interface "IWatchlistApi\n(UC-07, UC-08)" as IWatchlistApi
-    interface "ICatalogApi\n(UC-01..UC-03)" as ICatalogApi
+    interface "ICatalogApi\n(UC-01..UC-03,\nfilter NFR-03)" as ICatalogApi
 
     package "Application Layer (Services)" as ServiceLayer #F0FDF4 {
         component "AuthService" as AuthService <<Service>>
-        interface "ISessionVerifier\n(verifySession)" as ISessionVerifier
         component "RatingService" as RatingService <<Service>>
         component "WatchlistService" as WatchlistService <<Service>>
         component "CatalogService" as CatalogService <<Service>>
+        interface "ISessionVerifier\n(verifySession)" as ISessionVerifier
     }
 
-    interface "IUserRepository" as IUserRepository
-    interface "IRatingRepository" as IRatingRepository
-    interface "IWatchStatusRepository" as IWatchStatusRepository
-    interface "IMovieRepository" as IMovieRepository
+    interface "IUserRepository\n(User CRUD)" as IUserRepository
+    interface "IRatingRepository\n(findByUserAndMovie, create,\nupdate, findScoresByMovie)" as IRatingRepository
+    interface "IWatchStatusRepository\n(findByUserAndMovie,\nupdateStatus, findByUser)" as IWatchStatusRepository
+    interface "IMovieRepository\n(findById, updateAverageRating,\nfilter)" as IMovieRepository
 
     package "Data Access Layer (Repositories)" as RepoLayer #F1F5F9 {
         component "UserRepository" as UserRepository <<Repository>>
@@ -111,7 +111,7 @@ package "Movie Rating System" as SystemBoundary #FFFFFF {
         component "MovieRepository" as MovieRepository <<Repository>>
     }
 
-    interface "ISqlConnection\n(SQL / ACID Transactions, NFR-06)" as ISqlConnection
+    interface "ISqlConnection\n(SQL / ACID Transactions,\nISO 8601 UTC, NFR-05, NFR-06)" as ISqlConnection
 
     package "Data Storage Layer (DB)" as DBLayer #FEFCE8 {
         database "Relational DB (PostgreSQL)" as DB <<Database>>
@@ -119,14 +119,13 @@ package "Movie Rating System" as SystemBoundary #FFFFFF {
 }
 
 ' === Впорядкування всередині шарів для мінімізації перетинів ===
-AuthService -[hidden]right- ISessionVerifier
-ISessionVerifier -[hidden]right- RatingService
-RatingService -[hidden]right- WatchlistService
-WatchlistService -[hidden]right- CatalogService
-
 IAuthApi -[hidden]right- IRatingApi
 IRatingApi -[hidden]right- IWatchlistApi
 IWatchlistApi -[hidden]right- ICatalogApi
+
+RatingService -[hidden]right- WatchlistService
+WatchlistService -[hidden]right- CatalogService
+AuthService -[hidden]right- ISessionVerifier
 
 IUserRepository -[hidden]right- IRatingRepository
 IRatingRepository -[hidden]right- IWatchStatusRepository
@@ -136,10 +135,10 @@ UserRepository -[hidden]right- RatingRepository
 RatingRepository -[hidden]right- WatchStatusRepository
 WatchStatusRepository -[hidden]right- MovieRepository
 
-' === Взаємодія зовнішніх акторів та CDN із WebUI ===
+' === Взаємодія зовнішніх акторів та CDN із WebUI (компактно на рівні Presentation Layer) ===
 Visitor --> WebUI : "HTTPS / Browser\n(NFR-01, NFR-05)"
-CDN -down- IMediaDelivery
-WebUI --( IMediaDelivery
+CDN -right- IMediaDelivery
+WebUI -left--( IMediaDelivery
 
 ' === UI -> API (Provided / Required) ===
 Gateway -up- IHttpRestApi
@@ -158,10 +157,10 @@ Gateway --( IWatchlistApi
 CatalogService -up- ICatalogApi
 Gateway --( ICatalogApi
 
-' === Міжсервісна перевірка сесії (без циклів) ===
+' === Міжсервісна перевірка сесії (у межах Application Layer, без циклів) ===
 AuthService -right- ISessionVerifier
-RatingService -left-( ISessionVerifier
-WatchlistService -left-( ISessionVerifier
+RatingService -down-( ISessionVerifier
+WatchlistService -down-( ISessionVerifier
 
 ' === Services -> Repositories (Provided / Required) ===
 UserRepository -up- IUserRepository
