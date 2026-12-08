@@ -22,4 +22,4 @@
 | **Lab 2** | Вимоги та Use Cases (UC + Gherkin + EARS + NFR)       | у перевірці | [github.com/Ghostt-2d6/kpi2-labs/pull/2](https://github.com/Ghostt-2d6/kpi2-labs/pull/2) |
 | **Lab 3** | Взаємодія (Sequence Diagram)                          | у перевірці | [github.com/Ghostt-2d6/kpi2-labs/pull/3](https://github.com/Ghostt-2d6/kpi2-labs/pull/3) |
 | **Lab 4** | Процес / поведінка (Activity, BPMN або машина станів) | у перевірці | [github.com/Ghostt-2d6/kpi2-labs/pull/4](https://github.com/Ghostt-2d6/kpi2-labs/pull/4) |
-| **Lab 5** | Архітектура (Component Diagram)                       |      -      | -                                                                                        |
+| **Lab 5** | Архітектура (Component Diagram)                       | у перевірці | [github.com/Ghostt-2d6/kpi2-labs/pull/5](https://github.com/Ghostt-2d6/kpi2-labs/pull/5) |
