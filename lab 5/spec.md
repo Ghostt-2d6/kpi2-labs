@@ -22,7 +22,7 @@
 | API / Entry            | `REST API / API Gateway` (`<<API>>`)          | Єдина точка входу по HTTPS (TLS 1.2+), маршрутизація запитів і передача `sessionToken` до сервісів, rate-limiting на вхід (`NFR-04`), уніфіковані `ErrorResponse` (`400/401/404/409/500/503`). _Транспортний фасад над сервісами, абстрагований у `lab3`/`lab4` для фокусу на `UC-06`._ |
 | Application (Services) | `AuthService` (`<<Service>>`)                 | Реєстрація (`UC-04`), вхід (`UC-05`), перевірка сесії `verifySession` (`lab3`/`lab4`), хешування паролів `Argon2id`/`bcrypt` (`NFR-04`).                                                                                                                                                |
 | Application (Services) | `CatalogService` (`<<Service>>`)              | Перегляд каталогу (`UC-01`), комбінована фільтрація за `Genre`/`release_year` (`UC-02`, `NFR-03`), картка фільму з `Person` та `average_rating` (`UC-03`).                                                                                                                              |
-| Application (Services) | `RatingService` (`<<Service>>`)               | Оркестратор `UC-06`: `submitRating`, перевірка сесії через `AuthService`, валідація оцінки `1..10`, перерахунок `average_rating` (`HALF_UP`), керування ACID-транзакцією (`commit`/`rollback`, `NFR-06`, `lab3`/`lab4`).                                                                |
+| Application (Services) | `RatingService` (`<<Service>>`)               | Оркестратор `UC-06`: `submitRating`, перевірка сесії через `AuthService`, валідація оцінки `1..10`, перерахунок `average_rating` (`HALF_UP`, `NFR-03`), керування ACID-транзакцією (`commit`/`rollback`, `NFR-06`, `ISO 8601 UTC` `NFR-05`, `lab3`/`lab4`).                             |
 | Application (Services) | `WatchlistService` (`<<Service>>`)            | Перевірка сесії через `AuthService`, керування статусами `WATCH_LATER` / `WATCHED` (`UC-07`), перевірка існування `Movie` та формування власних списків фільмів (`UC-08`).                                                                                                              |
 | Data Access            | `UserRepository` (`<<Repository>>`)           | CRUD-доступ до `User` (`lab1`).                                                                                                                                                                                                                                                         |
 | Data Access            | `MovieRepository` (`<<Repository>>`)          | Доступ до `Movie`, `Genre`, `Person`: `findById`, `updateAverageRating` (`lab3`/`lab4`), запити каталогу та фільтрації (`UC-01..UC-03`).                                                                                                                                                |
@@ -32,17 +32,17 @@
 
 ## 4. Provided / Required інтерфейси та обмеження залежностей
 
-- `REST API / API Gateway` **provides** `IHttpRestApi` (HTTPS/JSON) ← **required** by `WebUI`.
-- `AuthService` **provides** `IAuthApi` (`UC-04`, `UC-05`) ← **required** by `REST API / API Gateway`; **provides** `ISessionVerifier` (`verifySession`) ← **required** by `RatingService`, `WatchlistService`.
-- `CatalogService` **provides** `ICatalogApi` (`UC-01..UC-03`) ← **required** by `REST API / API Gateway`.
-- `RatingService` **provides** `IRatingApi` (`submitRating`, `UC-06`) ← **required** by `REST API / API Gateway`.
-- `WatchlistService` **provides** `IWatchlistApi` (`UC-07`, `UC-08`) ← **required** by `REST API / API Gateway`.
-- `UserRepository` **provides** `IUserRepository` ← **required** by `AuthService`.
-- `MovieRepository` **provides** `IMovieRepository` ← **required** by `CatalogService`, `RatingService`, `WatchlistService`.
-- `RatingRepository` **provides** `IRatingRepository` ← **required** by `RatingService`.
-- `WatchStatusRepository` **provides** `IWatchStatusRepository` ← **required** by `RatingService`, `WatchlistService`.
-- `Relational DB (PostgreSQL)` **provides** `ISqlConnection` (SQL / ACID Transactions) ← **required** by `UserRepository`, `MovieRepository`, `RatingRepository`, `WatchStatusRepository`.
-- `External Media Storage / CDN` **provides** `IMediaDelivery` (HTTPS GET `poster_url`) ← **required** by `WebUI`.
+- `REST API / API Gateway` **provides** `IHttpRestApi` (`HTTPS/JSON, TLS 1.2+, rate-limiting NFR-04`) ← **required** by `WebUI`.
+- `AuthService` **provides** `IAuthApi` (`UC-04, UC-05; Argon2id/bcrypt NFR-04`) ← **required** by `REST API / API Gateway`; **provides** `ISessionVerifier` (`verifySession`) ← **required** by `RatingService`, `WatchlistService`.
+- `CatalogService` **provides** `ICatalogApi` (`UC-01..UC-03, filter NFR-03`) ← **required** by `REST API / API Gateway`.
+- `RatingService` **provides** `IRatingApi` (`submitRating, UC-06, NFR-03`) ← **required** by `REST API / API Gateway`.
+- `WatchlistService` **provides** `IWatchlistApi` (`UC-07, UC-08`) ← **required** by `REST API / API Gateway`.
+- `UserRepository` **provides** `IUserRepository` (`User CRUD`) ← **required** by `AuthService`.
+- `MovieRepository` **provides** `IMovieRepository` (`findById, updateAverageRating, filter`) ← **required** by `CatalogService`, `RatingService`, `WatchlistService`.
+- `RatingRepository` **provides** `IRatingRepository` (`findByUserAndMovie, create, update, findScoresByMovie`) ← **required** by `RatingService`.
+- `WatchStatusRepository` **provides** `IWatchStatusRepository` (`findByUserAndMovie, updateStatus, findByUser`) ← **required** by `RatingService`, `WatchlistService`.
+- `Relational DB (PostgreSQL)` **provides** `ISqlConnection` (`SQL / ACID Transactions, ISO 8601 UTC, NFR-05, NFR-06`) ← **required** by `UserRepository`, `MovieRepository`, `RatingRepository`, `WatchStatusRepository`.
+- `External Media Storage / CDN` **provides** `IMediaDelivery` (`HTTPS GET poster_url`) ← **required** by `WebUI`.
 
 **Архітектурні обмеження:**
 
@@ -62,5 +62,5 @@
 2. **Межа системи:** усі 5 внутрішніх шарів розміщено всередині межі системи; актори (`Відвідувач` / `Гість` / `Користувач`) та `External Media Storage / CDN` - поза її межами.
 3. **Повнота й узгодженість імен:** присутні всі 11 внутрішніх компонентів із розділу 3; назви `WebUI`, `AuthService`, `RatingService`, `MovieRepository`, `RatingRepository`, `WatchStatusRepository` на 100% збігаються з `lab3`/`lab4`.
 4. **Контракти та залежності:** кожна міжкомпонентна взаємодія оформлена через явні provided (`()-`) / required (`)-`) інтерфейси з розділу 4; відсутні циклічні залежності між сервісами та прямі звернення `WebUI`/`REST API` до репозиторіїв чи БД.
-5. **Трасованість:** усі компоненти й інтерфейси трасуються до сутностей `lab1`, вимог `lab2` (`UC-01..UC-08`, `NFR-01..NFR-06`), учасників/методів `lab3` та транзакційного потоку `lab4`; елементи з розділу 5 (Out of Scope) відсутні на діаграмі.
-6. **Читабельність:** компоненти візуально згруповані за шарами, стрілки не утворюють хаотичних перетинів, підписи інтерфейсів та стереотипи не накладаються і не обрізаються.
+5. **Трасованість:** усі компоненти й інтерфейси трасуються до сутностей `lab1`, вимог `lab2` (`UC-01..UC-08`, `NFR-01..NFR-06`), методів `lab3` та транзакційного потоку `lab4`; підписи репозиторних інтерфейсів містять ключові операції з розділу 4, а всі `NFR-01..NFR-06` (включно з `NFR-03` на `ICatalogApi`/`IRatingApi` та `NFR-04` rate-limiting і `Argon2id`/`bcrypt`) явно відображені на діаграмі; елементи Out of Scope відсутні.
+6. **Читабельність:** компоненти візуально згруповані за шарами, стрілки не утворюють хаотичних перетинів, підписи інтерфейсів та стереотипи не накладаються і не впираються в межі пакетів; зокрема `ISessionVerifier` та його зв'язки від `RatingService` і `WatchlistService` залишаються в межах `Application Layer (Services)` і не перетинають інтерфейси/підписи сусідніх шарів, а взаємодія `External Media Storage / CDN → IMediaDelivery ← WebUI` оформлена компактно на рівні `Presentation Layer`.
